@@ -1,6 +1,6 @@
 {
   "name": "@fungi.computer/gills",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "author": "Levi <levi@technomancy.dev>",
   "description": "Bounded Gill declarations, requests and plain-text rows for App hosts",
   "type": "module",
@@ -26,8 +26,7 @@
     "build": "pnpm run clean && tsc -p tsconfig.build.json",
     "clean": "node --input-type=module --eval \"import { rm } from 'node:fs/promises'; await rm('dist', { recursive: true, force: true });\"",
     "typecheck": "tsc --noEmit",
-    "smoke": "node test/stranger/runtime.mjs",
-    "prepack": "node scripts/prepare-package.mjs"
+    "smoke": "node test/stranger/runtime.mjs"
   },
   "dependencies": {
     "effect": "4.0.2"
