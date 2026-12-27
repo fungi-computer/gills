@@ -183,6 +183,16 @@ One shared, bounded data row; the host owns navigation and execution.
 
 ---
 
+### GillRowMedia
+
+```ts
+type GillRowMedia = Schema.Schema.Type<typeof gillRowMediaSchema>;
+```
+
+The picture of one widget row.
+
+---
+
 ### ResultRow
 
 ```ts
@@ -382,12 +392,29 @@ const gillResponseSchema: Union<readonly [Struct<{
      open: optional<Struct<{
         params: $Array<...>;
      }>>;
+     media: optional<Struct<{
+        format: Literals<...>;
+        path: optional<...>;
+        durationSeconds: optional<...>;
+     }>>;
   }>>;
   next: optional<String>;
 }>]>;
 ```
 
-Shared response codec. Rows are plain text and cannot carry executable UI.
+Shared response codec. Rows are text and an optional Computer file picture,
+never executable UI.
+
+---
+
+### gillMediaHeader
+
+```ts
+const gillMediaHeader: "Fungi-Gill-Media" = "Fungi-Gill-Media";
+```
+
+A caller that can draw row pictures says so with this request header. Callers
+that decode strictly and predate row media never send it.
 
 ---
 
@@ -576,6 +603,7 @@ const gillReplySchema: Union<readonly [Union<readonly [Struct<{
      tone: optional<Literals<...>>;
      status: optional<Struct<...>>;
      open: optional<Struct<...>>;
+     media: optional<Struct<...>>;
   }>>;
   next: optional<String>;
 }>]>, Struct<{
@@ -762,6 +790,18 @@ Decode an options method's result without trusting extra fields.
 
 ---
 
+### gillThumbnailByteLimit
+
+```ts
+const gillThumbnailByteLimit: number;
+```
+
+How every host reads a widget picture: always the small re-encode of an image,
+never an original file, and never more of it than this, whatever an App's row
+claims.
+
+---
+
 ### rowLabelSchemaV1
 
 ```ts
@@ -889,6 +929,127 @@ A page containing at most 200 shared rows.
 
 ---
 
+### gillRowMediaSchema
+
+```ts
+const gillRowMediaSchema: Struct<{
+  format: Literals<readonly ["fungi:image", "fungi:video", "fungi:audio"]>;
+  path: optional<String>;
+  durationSeconds: optional<Number>;
+}>;
+```
+
+What a widget row shows as its picture. It names a Computer file, never a URL:
+the host reads it under the App's own file grant, or shows the glyph.
+
+---
+
+### gillRowSchema
+
+```ts
+const gillRowSchema: Struct<{
+  id: String;
+  title: String;
+  detail: optional<String>;
+  tone: optional<
+    Literals<readonly ["attention", "running", "error", "settled", "muted"]>
+  >;
+  status: optional<
+    Struct<{
+      label: String;
+      tone: Literals<
+        readonly [
+          "neutral",
+          "primary",
+          "secondary",
+          "accent",
+          "success",
+          "info",
+          "warning",
+          "error",
+        ]
+      >;
+    }>
+  >;
+  open: optional<
+    Struct<{
+      params: $Array<
+        Struct<{
+          key: String;
+          value: String;
+        }>
+      >;
+    }>
+  >;
+  media: optional<
+    Struct<{
+      format: Literals<readonly ["fungi:image", "fungi:video", "fungi:audio"]>;
+      path: optional<String>;
+      durationSeconds: optional<Number>;
+    }>
+  >;
+}>;
+```
+
+A shared row as a widget shows it, with an optional picture.
+
+---
+
+### gillRowPageSchema
+
+```ts
+const gillRowPageSchema: $Array<
+  Struct<{
+    id: String;
+    title: String;
+    detail: optional<String>;
+    tone: optional<
+      Literals<readonly ["attention", "running", "error", "settled", "muted"]>
+    >;
+    status: optional<
+      Struct<{
+        label: String;
+        tone: Literals<
+          readonly [
+            "neutral",
+            "primary",
+            "secondary",
+            "accent",
+            "success",
+            "info",
+            "warning",
+            "error",
+          ]
+        >;
+      }>
+    >;
+    open: optional<
+      Struct<{
+        params: $Array<
+          Struct<{
+            key: String;
+            value: String;
+          }>
+        >;
+      }>
+    >;
+    media: optional<
+      Struct<{
+        format: Literals<
+          readonly ["fungi:image", "fungi:video", "fungi:audio"]
+        >;
+        path: optional<String>;
+        durationSeconds: optional<Number>;
+      }>
+    >;
+  }>
+>;
+```
+
+A page containing at most 200 widget rows.
+
+---
+
 ### resultRowSchemaV1
 
 ```ts
@@ -939,6 +1100,150 @@ A finished App call as a person reads it: a shared row plus an optional
 thumbnail.
 
 ## Functions
+
+### gillReplyForCaller()
+
+```ts
+function gillReplyForCaller(
+  reply,
+  mediaHeader,
+):
+  | {
+      viewId: string;
+      title: string;
+      state: "empty";
+      rows: readonly [];
+      emptyText?: string;
+      action?: {
+        kind: "open";
+      };
+      next?: string;
+    }
+  | {
+      viewId: string;
+      title: string;
+      state: "error";
+      rows: readonly [];
+      reason?: "disabled" | "exec_isolation_required" | "params_required";
+      error: string;
+      recovery?:
+        | {
+            kind: "configure";
+            param: string;
+          }
+        | {
+            kind: "open";
+          };
+    }
+  | {
+      viewId: string;
+      title: string;
+      state: "full";
+      rows: readonly object[];
+      next?: string;
+    }
+  | {
+      options: readonly object[];
+      next?: string;
+    };
+```
+
+The reply this caller can decode: row media goes only to one that asked.
+
+#### Parameters
+
+| Parameter     | Type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reply`       | \| \{ `viewId`: `string`; `title`: `string`; `state`: `"empty"`; `rows`: readonly \[\]; `emptyText?`: `string`; `action?`: \{ `kind`: `"open"`; \}; `next?`: `string`; \} \| \{ `viewId`: `string`; `title`: `string`; `state`: `"error"`; `rows`: readonly \[\]; `reason?`: `"disabled"` \| `"exec_isolation_required"` \| `"params_required"`; `error`: `string`; `recovery?`: \| \{ `kind`: `"configure"`; `param`: `string`; \} \| \{ `kind`: `"open"`; \}; \} \| \{ `viewId`: `string`; `title`: `string`; `state`: `"full"`; `rows`: readonly `object`[]; `next?`: `string`; \} \| \{ `options`: readonly `object`[]; `next?`: `string`; \} |
+| `mediaHeader` | `string` \| `null` \| `undefined`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+
+#### Returns
+
+##### Type Literal
+
+```ts
+{
+  viewId: string;
+  title: string;
+  state: "empty";
+  rows: readonly [];
+  emptyText?: string;
+  action?: {
+     kind: "open";
+  };
+  next?: string;
+}
+```
+
+| Name          | Type          | Default value | Description                                                 |
+| ------------- | ------------- | ------------- | ----------------------------------------------------------- |
+| `viewId`      | `string`      | `identity`    | -                                                           |
+| `title`       | `string`      | `label`       | -                                                           |
+| `state`       | `"empty"`     | -             | -                                                           |
+| `rows`        | readonly \[\] | -             | -                                                           |
+| `emptyText?`  | `string`      | -             | One line naming the first action, in the App's own words.   |
+| `action?`     | `object`      | -             | The host supplies the button; the App only says it belongs. |
+| `action.kind` | `"open"`      | -             | -                                                           |
+| `next?`       | `string`      | -             | -                                                           |
+
+---
+
+##### Type Literal
+
+```ts
+{
+  viewId: string;
+  title: string;
+  state: "error";
+  rows: readonly [];
+  reason?: "disabled" | "exec_isolation_required" | "params_required";
+  error: string;
+  recovery?:   | {
+     kind: "configure";
+     param: string;
+   }
+     | {
+     kind: "open";
+   };
+}
+```
+
+| Name        | Type                                                                          | Default value | Description                                                                       |
+| ----------- | ----------------------------------------------------------------------------- | ------------- | --------------------------------------------------------------------------------- |
+| `viewId`    | `string`                                                                      | `identity`    | -                                                                                 |
+| `title`     | `string`                                                                      | `label`       | -                                                                                 |
+| `state`     | `"error"`                                                                     | -             | -                                                                                 |
+| `rows`      | readonly \[\]                                                                 | -             | -                                                                                 |
+| `reason?`   | `"disabled"` \| `"exec_isolation_required"` \| `"params_required"`            | -             | Host-owned permanent execution refusal; an ordinary error may still be refreshed. |
+| `error`     | `string`                                                                      | -             | -                                                                                 |
+| `recovery?` | \| \{ `kind`: `"configure"`; `param`: `string`; \} \| \{ `kind`: `"open"`; \} | -             | The host supplies the same-placement picker and this App's launch.                |
+
+---
+
+##### Type Literal
+
+```ts
+{
+  viewId: string;
+  title: string;
+  state: "full";
+  rows: readonly object[];
+  next?: string;
+}
+```
+
+---
+
+##### Type Literal
+
+```ts
+{
+  options: readonly object[];
+  next?: string;
+}
+```
+
+---
 
 ### decodeDeclaredGillResponse()
 
@@ -1088,3 +1393,47 @@ Authenticated host Fetch stays outside App code and is pinned to one selection.
 | Name        | Type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Description                                                    |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | `request()` | (`selectors`, `signal?`) => `Promise`\< \| \{ `viewId`: `string`; `title`: `string`; `state`: `"empty"`; `rows`: readonly \[\]; `emptyText?`: `string`; `action?`: \{ `kind`: `"open"`; \}; `next?`: `string`; \} \| \{ `viewId`: `string`; `title`: `string`; `state`: `"error"`; `rows`: readonly \[\]; `reason?`: `"disabled"` \| `"exec_isolation_required"` \| `"params_required"`; `error`: `string`; `recovery?`: \| \{ `kind`: `"configure"`; `param`: `string`; \} \| \{ `kind`: `"open"`; \}; \} \| \{ `viewId`: `string`; `title`: `string`; `state`: `"full"`; `rows`: readonly `object`[]; `next?`: `string`; \} \| \{ `options`: readonly `object`[]; `next?`: `string`; \}\> | Fetch one decoded page using this client's pinned declaration. |
+
+---
+
+### gillThumbnailQuery()
+
+```ts
+function gillThumbnailQuery(path): URLSearchParams;
+```
+
+The file read's query. Twice a tile's widest CSS size, for dense screens.
+
+#### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `path`    | `string` |
+
+#### Returns
+
+`URLSearchParams`
+
+---
+
+### readGillThumbnail()
+
+```ts
+function readGillThumbnail(response, refusal): Promise<Blob | null>;
+```
+
+A thumbnail reply as a Blob, or null when this file has no picture to draw. A
+declared length over the limit is refused unread; otherwise the bytes are
+counted as they arrive and the download is cancelled at the limit. Any other
+refusal throws the host's own reason.
+
+#### Parameters
+
+| Parameter  | Type                                 |
+| ---------- | ------------------------------------ |
+| `response` | `Response`                           |
+| `refusal`  | (`response`) => `Promise`\<`Error`\> |
+
+#### Returns
+
+`Promise`\<`Blob` \| `null`\>

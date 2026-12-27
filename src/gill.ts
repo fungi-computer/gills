@@ -6,7 +6,7 @@ import {
 import {
   rowLabelSchemaV1 as label,
   rowIdentitySchemaV1 as identity,
-  rowPageSchemaV1 as rows,
+  gillRowPageSchema as rows,
 } from "./rows.js";
 
 /** Placement values are bounded; the admitting host checks declared keys. */
@@ -38,7 +38,7 @@ export const gillCallSchema = Schema.Struct({
 /** Input to the generated backend Gill entry. */
 export type GillCall = Schema.Schema.Type<typeof gillCallSchema>;
 
-/** Shared response codec. Rows are plain text and cannot carry executable UI. */
+/** Shared response codec. Rows are text and an optional Computer file picture, never executable UI. */
 export const gillResponseSchema = Schema.Union([
   Schema.Struct({
     viewId: identity,
@@ -98,6 +98,26 @@ export const gillResponseSchema = Schema.Union([
 ]);
 /** A decoded page of plain-text Gill rows or a bounded error. */
 export type GillResponse = Schema.Schema.Type<typeof gillResponseSchema>;
+
+/**
+ * A caller that can draw row pictures says so with this request header. Callers
+ * that decode strictly and predate row media never send it.
+ */
+export const gillMediaHeader = "Fungi-Gill-Media";
+
+/** The reply this caller can decode: row media goes only to one that asked. */
+export function gillReplyForCaller(
+  reply: GillReply,
+  mediaHeader: string | null | undefined,
+): GillReply {
+  if (mediaHeader === "1" || "options" in reply || reply.state !== "full")
+    return reply;
+  return {
+    ...reply,
+    // An undefined field leaves the JSON reply.
+    rows: reply.rows.map((row) => ({ ...row, media: undefined })),
+  };
+}
 
 /** Decode backend output once at the App host boundary. */
 export const decodeGillResponse = Schema.decodeUnknownSync(gillResponseSchema, {
@@ -176,7 +196,10 @@ export function createGillClient(
       const response = await options.fetch(options.endpoint, {
         method: "PUT",
         redirect: "error",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          [gillMediaHeader]: "1",
+        },
         body: JSON.stringify(Schema.encodeSync(gillRequestSchema)(selectors)),
         signal: signal ?? null,
       });

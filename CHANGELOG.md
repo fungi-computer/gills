@@ -1,5 +1,14 @@
 # @fungi.computer/gills
 
+## 0.4.3
+
+### Patch Changes
+
+- Changes since 0.4.2:
+
+  - fix(prints): widget pictures are small re-encodes and videos are never read
+  - fix(prints): show pictures and prompt titles in the recent outputs widget
+
 ## 0.4.2
 
 ### Patch Changes

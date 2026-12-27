@@ -1,8 +1,8 @@
 # Gills (`@fungi.computer/gills`)
 
 Gills are small views of an App, such as an inbox, shared by the browser desktop
-and the terminal. They are lists of plain-text rows, or a full App frame on the
-desktop.
+and the terminal. They are lists of rows, each with text and an optional
+picture, or a full App frame on the desktop.
 
 ```mermaid
 flowchart LR
@@ -95,6 +95,14 @@ from `@fungi.computer/gills` in Node, browsers and Workers.
   `action: { kind: "open" }`. The host shows the line with an "Open {App}"
   button; `action` is what keeps the button when the App supplies its own text.
   With neither, the widget says "Nothing here yet." with the button.
+- A row may carry `media`: a format (`fungi:image`, `fungi:video` or
+  `fungi:audio`), an image's Computer file path, and the play length of a clip.
+  It is never a URL. The host reads the image under the App's own file grant,
+  always as a small re-encode (`gillThumbnailQuery`) and through
+  `readGillThumbnail`, which holds at most `gillThumbnailByteLimit` (1 MiB). A
+  video or audio file is never downloaded for a widget. `createGillClient` sends
+  the `Fungi-Gill-Media` header, and hosts use `gillReplyForCaller` so that only
+  a caller that sends it receives `media`; older strict decoders keep working.
 - A **row** carries display text and optional navigation parameters. The host
   opens the Gill's own App; that App interprets the parameters. Rows cannot name
   a different App, a URL, or a Session-specific target. Navigation values retain
@@ -150,6 +158,7 @@ Licensed under [MIT](LICENSE).
 ### Shared row time copy
 
 `relativeTime` from `@fungi.computer/gills/presentation` formats a reported
-millisecond timestamp using the Apps' existing English relative-time copy. This
-pure entry does not load the Gill decoder. Source methods keep their timestamps
-unchanged; a projection only formats timestamps its source returns.
+millisecond timestamp using the Apps' existing English relative-time copy, and
+`playLength` formats a clip's seconds as `0:12`. This pure entry does not load
+the Gill decoder. Source methods keep their timestamps unchanged; a projection
+only formats timestamps its source returns.

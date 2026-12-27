@@ -8,6 +8,8 @@
     "package/dist/gill.js",
     "package/dist/index.d.ts",
     "package/dist/index.js",
+    "package/dist/media.d.ts",
+    "package/dist/media.js",
     "package/dist/presentation.d.ts",
     "package/dist/presentation.js",
     "package/dist/rows.d.ts",

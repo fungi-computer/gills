@@ -19,3 +19,9 @@ export function relativeTime(at: number, now = Date.now()): string {
       return relative.format(Math.round(delta / size), unit);
   return "just now";
 }
+
+/** A clip's length as minutes and seconds, such as 0:12. */
+export function playLength(seconds: number): string {
+  const whole = Math.round(seconds);
+  return `${String(Math.floor(whole / 60))}:${String(whole % 60).padStart(2, "0")}`;
+}

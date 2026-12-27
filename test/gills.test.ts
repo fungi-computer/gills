@@ -1,7 +1,13 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import {
+  createGillClient,
   decodeDeclaredGillResponse,
+  gillMediaHeader,
+  gillThumbnailByteLimit,
+  gillThumbnailQuery,
+  readGillThumbnail,
+  gillReplyForCaller,
   decodeGillResponse,
   gillRequestSchema,
   gillReplySchema,
@@ -265,4 +271,112 @@ it("bounds option values, labels, details and page size without accepting naviga
     Array.from({ length: 201 }, () => option),
   ])
     expect(() => decode({ options })).toThrow();
+});
+
+it("sends row pictures only to a caller that says it can draw them", async () => {
+  const media = { format: "fungi:image", path: "/workspace/prints/a.png" };
+  const reply = decodeGillResponse({
+    ...page,
+    rows: [{ ...page.rows[0], media }],
+  });
+  expect(gillReplyForCaller(reply, "1")).toEqual(reply);
+  for (const header of [undefined, null, "0"])
+    expect(gillReplyForCaller(reply, header)).toEqual(page);
+
+  let sent: Headers | undefined;
+  await createGillClient({
+    endpoint: "/gills",
+    declaration: { id: "commits", title: "Recent Commits" },
+    fetch: (_url, init) => {
+      sent = new Headers(init?.headers);
+      return Promise.resolve(Response.json(reply));
+    },
+  }).request({ viewId: "commits" });
+  expect(sent?.get(gillMediaHeader)).toBe("1");
+});
+
+it("accepts a row picture only as a bounded absolute file path", () => {
+  const row = (media: Readonly<Record<string, string | number>>) => () =>
+    decodeGillResponse({ ...page, rows: [{ ...page.rows[0], media }] });
+  expect(row({ format: "fungi:audio", durationSeconds: 12 })).not.toThrow();
+  for (const media of [
+    { format: "fungi:image", path: "https://elsewhere.example/a.png" },
+    { format: "fungi:image", path: `/${"a".repeat(4096)}` },
+    { format: "fungi:document", path: "/a.pdf" },
+    { format: "fungi:video", durationSeconds: -1 },
+    { format: "fungi:image", path: "/a.png", url: "/b.png" },
+  ])
+    expect(row(media)).toThrow();
+});
+
+describe("widget thumbnails", () => {
+  const chunk = 64 * 1024;
+  const refusal = () => Promise.resolve(new Error("Prints can't read files"));
+  /** An endless file that says how much of it was asked for. */
+  function endless(headers: HeadersInit = {}, status = 200) {
+    const state = { pulled: 0, cancelled: false };
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull: (controller) => {
+          state.pulled += chunk;
+          controller.enqueue(new Uint8Array(chunk));
+        },
+        cancel: () => {
+          state.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { state, response: new Response(body, { headers, status }) };
+  }
+
+  it("always asks for the small re-encode, never the original", () => {
+    expect(gillThumbnailQuery("/media/a b.png").toString()).toBe(
+      "path=%2Fmedia%2Fa+b.png&width=256&format=webp",
+    );
+  });
+
+  it("keeps a picture within the limit and its type", async () => {
+    const blob = await readGillThumbnail(
+      new Response(new Uint8Array(gillThumbnailByteLimit), {
+        headers: { "content-type": "image/webp" },
+      }),
+      refusal,
+    );
+    expect(blob?.size).toBe(gillThumbnailByteLimit);
+    expect(blob?.type).toBe("image/webp");
+  });
+
+  it("reads nothing of a reply declared over the limit", async () => {
+    const { state, response } = endless({
+      "content-length": String(gillThumbnailByteLimit + 1),
+    });
+    expect(await readGillThumbnail(response, refusal)).toBeNull();
+    expect(state).toEqual({ pulled: 0, cancelled: true });
+  });
+
+  it("stops at the limit when the length is not declared or is false", async () => {
+    for (const headers of [{}, { "content-length": "5" }]) {
+      const { state, response } = endless(headers);
+      expect(await readGillThumbnail(response, refusal)).toBeNull();
+      expect(state).toEqual({
+        pulled: gillThumbnailByteLimit + chunk,
+        cancelled: true,
+      });
+    }
+  });
+
+  it("has no picture for a file that is gone, too large or not an image", async () => {
+    for (const status of [400, 404, 413]) {
+      const { state, response } = endless({}, status);
+      expect(await readGillThumbnail(response, refusal)).toBeNull();
+      expect(state.cancelled).toBe(true);
+    }
+  });
+
+  it("fails with the host's reason for any other refusal", async () => {
+    await expect(
+      readGillThumbnail(new Response("{}", { status: 403 }), refusal),
+    ).rejects.toThrow("Prints can't read files");
+  });
 });

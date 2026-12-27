@@ -28,3 +28,23 @@ Render App timestamps using Bonsai's existing relative-time presentation.
 #### Returns
 
 `string`
+
+---
+
+### playLength()
+
+```ts
+function playLength(seconds): string;
+```
+
+A clip's length as minutes and seconds, such as 0:12.
+
+#### Parameters
+
+| Parameter | Type     |
+| --------- | -------- |
+| `seconds` | `number` |
+
+#### Returns
+
+`string`

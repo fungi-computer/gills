@@ -58,6 +58,41 @@ export const rowPageSchemaV1 = Schema.Array(rowSchemaV1).pipe(
   Schema.check(Schema.isMaxLength(200)),
 );
 
+/**
+ * What a widget row shows as its picture. It names a Computer file, never a
+ * URL: the host reads it under the App's own file grant, or shows the glyph.
+ */
+export const gillRowMediaSchema = Schema.Struct({
+  format: Schema.Literals(["fungi:image", "fungi:video", "fungi:audio"]),
+  /** The image to draw. Hosts read only a small re-encode of an image, so a
+   * video or audio row shows its glyph. */
+  path: Schema.optional(
+    Schema.String.pipe(
+      Schema.check(Schema.isStartingWith("/")),
+      Schema.check(Schema.isMaxLength(4_096)),
+    ),
+  ),
+  /** Play length of audio or video, in seconds. */
+  durationSeconds: Schema.optional(
+    Schema.Number.pipe(
+      Schema.check(Schema.isFinite()),
+      Schema.check(Schema.isGreaterThanOrEqualTo(0)),
+    ),
+  ),
+});
+/** The picture of one widget row. */
+export type GillRowMedia = Schema.Schema.Type<typeof gillRowMediaSchema>;
+
+/** A shared row as a widget shows it, with an optional picture. */
+export const gillRowSchema = Schema.Struct({
+  ...rowSchemaV1.fields,
+  media: Schema.optional(gillRowMediaSchema),
+});
+/** A page containing at most 200 widget rows. */
+export const gillRowPageSchema = Schema.Array(gillRowSchema).pipe(
+  Schema.check(Schema.isMaxLength(200)),
+);
+
 /** A finished App call as a person reads it: a shared row plus an optional thumbnail. */
 export const resultRowSchemaV1 = Schema.Struct({
   ...rowSchemaV1.fields,
